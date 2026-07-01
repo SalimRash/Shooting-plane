@@ -15,9 +15,11 @@ struct BulletEntity{
 
 sf::Sprite sprite;
 bool isActive =true;
+bool isHit=true;
 int currentFrame=0;
 sf::Clock gameClock;
 float frameTime=0.8f;
+
 
 BulletEntity(sf::Texture&texture,sf::IntRect textureRect,
 			 sf::Vector2f starPos){
@@ -65,12 +67,10 @@ enum screen{
 };
 
 //function to load image
-sf::IntRect loadFrame(int lastFrame,std::string frameName,
-    std::vector<sf::IntRect>Frames,std::string file){
-   json info;
-   std::ifstream data(file);
-   data>>info;
-   for(auto i=0;i<lastFrame;++i){
+void  loadFrame(int fristFrame,int lastFrame,std::string frameName,
+    std::vector<sf::IntRect>&Frames,const json&data){
+   
+   for(auto i=fristFrame;i<lastFrame;++i){
      std::string filename=frameName+std::to_string(i)+")";																																																																							
   	
   	int x=data["textures"][filename]["x"].get<int>();																																																																																																																																															
@@ -80,10 +80,27 @@ sf::IntRect loadFrame(int lastFrame,std::string frameName,
 	  Frames.push_back(sf::IntRect(x,y,w,h));
 											
 }
- const std::vector<sf::IntRect>*f;
- f=&Frames;
- return f;
-}																																	
+}
+//load and draw text
+void loadDrawText(sf::RenderWindow&window,std::string text,sf::Font&font,float size ,sf::Vector2i pos,sf::Color cl){
+    
+    sf::Font fontt;
+    //fontt.loadFromFile(font);
+    
+    sf::Text txt;
+    txt.setFont(font);
+    txt.setString(text);
+    txt.setCharacterSize(size);
+    txt.setPosition(pos.x,pos.y);
+    txt.setFillColor(cl);
+    window.draw(txt);
+}
+
+
+////////////////////////////////
+///////////////////////////////
+//////////MAIN 
+																																																																		
 int main(){
 
 	sf::RenderWindow window(sf::VideoMode(420,720),"plane");	
@@ -92,9 +109,35 @@ int main(){
 	texture.loadFromFile("plane.png");
 	texture.setSmooth(true);
 	std::ifstream jsFile("plane.json");
+	
+//load font	
+sf::Font font;
+font.loadFromFile("Eracake.otf");
+
+std::string txt="Score : ";		
 	json data;
 	jsFile >>data;
 
+//score txt 
+sf::Text score_txt;
+score_txt.setFont(font);
+score_txt.setCharacterSize(30.f);
+score_txt.setPosition(20,20);
+score_txt.setFillColor(sf::Color(0,0,0));
+
+//coin txt
+sf::Text coin_txt;
+coin_txt.setFont(font);
+coin_txt.setCharacterSize(35.f);
+coin_txt.setPosition(20,20);
+coin_txt.setFillColor(sf::Color(0,0,0));
+
+//score effects
+sf::Text scoreAn;
+scoreAn.setFont(font);
+scoreAn.setCharacterSize(30.f);
+scoreAn.setPosition(100,400);
+scoreAn.setFillColor(sf::Color(0,0,0));
  //initilization of bullet struc	
  std::vector<std::unique_ptr<BulletEntity>> ActiveBullet;
  std::vector<std::unique_ptr<PlaneWar>> EnemyPlane;
@@ -106,14 +149,21 @@ int main(){
   std:: uniform_real_distribution<float>numberY(100.f,400.f);
   std:: uniform_int_distribution<int>enemIndex(0,3);
 //state initiliztion   
-screen state;          
+screen state;
+state=GAMEOVER; 
+ 
+ std::string CurrentState="MAIN";
+                   
  sf::Vector2f velocity(0.0f,0.0f);
  sf::Vector2f worldPos;
+ sf::Vector2i pos(100,400);
  float gravity =0.1f;
  bool isTouch=false;
  bool isShoot=false;
  bool isDraw=false;
- float bulletSpeed=8.1f;
+ int  score=10;
+ int  scoreAnim=0;//score animation;
+ float bulletSpeed=5.1f;
   
  sf::CircleShape shootBt(30.f);
  shootBt.setFillColor(sf::Color(84,195,66));
@@ -133,32 +183,12 @@ screen state;
 	//loadFrame(3,"Fly (",fly,jsFile);
 	
 	//loop fly
-	for(int i=1;i<3;++i){
-	std::string frameName="Fly ("+std::to_string(i)+")";	
-	int x= data["textures"][frameName]["x"].get<int>();			
-	int y= data["textures"][frameName]["y"].get<int>();
-	int w= data["textures"][frameName]["w"].get<int>();
-	int h= data["textures"][frameName]["h"].get<int>();
-	fly.push_back(sf::IntRect(x,y,w,h));
-	}
+	loadFrame(1,3,"Fly (",fly,data);	
 	//loop shoot
-	for(int i=1;i<6;++i){
-	 std::string frameName="Shoot ("+std::to_string(i)+")";
-	 int x=data["textures"][frameName]["x"].get<int>();
-	 int y=data["textures"][frameName]["y"].get<int>();
-	 int w=data["textures"][frameName]["w"].get<int>();
-	 int h=data["textures"][frameName]["h"].get<int>();
-	 shoot.push_back(sf::IntRect(x,y,w,h)); 	
-	}
+	loadFrame(1,6,"Shoot (",shoot,data);
 	//loop bullet
-	for(int i=1;i<6;++i){
-	 std::string frameName="Bullet ("+std::to_string(i)+")";
-	 int x=data["textures"][frameName]["x"].get<int>();
-	 int y=data["textures"][frameName]["y"].get<int>();
-	 int w=data["textures"][frameName]["w"].get<int>();
-	 int h=data["textures"][frameName]["h"].get<int>();
-	 Bullet.push_back(sf::IntRect(x,y,w,h)); 	
-	}
+	loadFrame(1,6,"Bullet (",Bullet,data);
+
 	//loo for enemys
 	for(const std::string color:enemyColor){
 		std::string frameName="plane_1_"+color;
@@ -181,6 +211,10 @@ screen state;
 	sf::Clock spwEnemy;	
 	int currentFrame=0;
 	float spwnDelay=1.0f;
+	
+	//animation data
+	float count_delay=0.2f;
+	sf::Clock counts;
 				
 	while(window.isOpen()){
 	sf::Event event;
@@ -203,15 +237,16 @@ screen state;
 	    isTouch=true;
 	    isShoot=true;
 	    
-	    sf::Vector2f starPos(sprite.getPosition().x+54,sprite.getPosition().y+30);
-	    ActiveBullet.push_back(std::make_unique<BulletEntity>(texture,Bullet[0],starPos));
-	  }	
+	    }	
 	}
 	if(event.type==sf::Event::TouchEnded){
 		isTouch=false;
 		isShoot=false;
+		
 	}	
 	}
+	//handle state
+	if(state==MAIN){
 	//handle touch input
 	if(isTouch){
 		shootBt.setFillColor(sf::Color(242,0,0));
@@ -220,6 +255,11 @@ screen state;
 	}
 	else{
 		shootBt.setFillColor(sf::Color(84,195,66));
+	}
+	if(isShoot){
+	    sf::Vector2f starPos(sprite.getPosition().x+54,sprite.getPosition().y+35);
+	    ActiveBullet.push_back(std::make_unique<BulletEntity>(texture,Bullet[0],starPos));
+	  
 	}
 	//animate sprite
 	if(gameClock.getElapsedTime().asSeconds()>=frameTime){
@@ -242,13 +282,10 @@ screen state;
 		if(bullet->sprite.getPosition().x>=450.f){
 			bullet->isActive=false;
 		}
+							
+			
 	}
-	//remove bullets 
-	ActiveBullet.erase(
-	std::remove_if(ActiveBullet.begin(),
-	ActiveBullet.end(),[](const std::unique_ptr<BulletEntity>&b){
-	return !b->isActive;}),
-	ActiveBullet.end());	
+				
 	
 	//player velocty 
 	if(sprite.getPosition().y<300){
@@ -276,19 +313,44 @@ screen state;
 	 
 	 ene->sprite.move(-3.0f,0.0f);	
 	 
-	 if(ene->sprite.getPosition().x<=200){
+	 if(ene->sprite.getPosition().x<=-2){
 	 	ene->isActive=false;					
 	 }						
 	}
-	
+	// coll
+	for(auto &ene :EnemyPlane){
+		for(auto &bull : ActiveBullet){
+			
+		if(ene->sprite.getGlobalBounds().intersects(bull->sprite.getGlobalBounds())){
+			ene->isActive=false;
+			ene->isActive=false;
+			score+=1;
+		}
+		}
+	}
+	//remove plane
 	EnemyPlane.erase(std::remove_if(
 	EnemyPlane.begin(),EnemyPlane.end(),[](const std::unique_ptr<PlaneWar>&b){
 	return !b->isActive;}),
 	EnemyPlane.end());
-			
 	
+    //remove bullets 
+	ActiveBullet.erase(
+	std::remove_if(ActiveBullet.begin(),
+	ActiveBullet.end(),[](const std::unique_ptr<BulletEntity>&b){
+	return !b->isActive;}),
+	ActiveBullet.end());				
+
+	//update score
+	score_txt.setString(txt+std::to_string(score));
+    }	
+	if(state==GAMEOVER){
+	
+	}						
 	window.clear(sf::Color(89,123,200));
 	
+	
+	if(state==MAIN){
 	window.draw(sprite);
 	for(const auto & b :ActiveBullet){
 	window.draw(b->sprite);
@@ -298,6 +360,30 @@ screen state;
 	window.draw(en->sprite);
 	}}
 	window.draw(shootBt);
+	window.draw(score_txt);
+	}
+	if(state==HOME){
+		
+	}
+	if(state==GAMEOVER){
+	  
+	 loadDrawText(window,"GAME OVER",font,40,sf::Vector2i(100,300),sf::Color::Red);
+	 window.draw(score_txt);
+	 if(scoreAnim<score&&counts.getElapsedTime().asSeconds()>=count_delay){
+	 	
+	 	scoreAnim+=1;
+	 	counts.restart();
+	 }
+	 if (scoreAnim==score){
+	 	
+	}
+	scoreAn.setString("Total "+std::to_string(scoreAnim));
+	window.draw(scoreAn);
+	}
+	if(state==SHOP){
+	
+	}
+										
 	window.display();
 	}
 	return 0;
